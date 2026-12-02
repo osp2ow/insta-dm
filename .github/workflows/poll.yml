@@ -1,0 +1,23 @@
+# 인스타가 댓글 알림(웹훅)을 빠뜨리는 경우가 있어서, 5분마다 서버가 직접 댓글을 확인하게 호출
+name: 빠진 댓글 줍기
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: poll-comments
+  cancel-in-progress: false
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: tools }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund --no-save firebase-admin
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - run: node tools/poll.js

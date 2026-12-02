@@ -628,8 +628,36 @@ async function handleMessage(igUserId, m) {
 // ---------- 웹훅 ----------
 
 exports.igWebhook = onRequest(
-  { secrets: [IG_VERIFY_TOKEN, IG_APP_SECRET, IG_ACCESS_TOKEN], timeoutSeconds: 60 },
+  { secrets: [IG_VERIFY_TOKEN, IG_APP_SECRET, IG_ACCESS_TOKEN], timeoutSeconds: 120 },
   async (req, res) => {
+    if (req.method === "GET" && req.query.poll) {
+      // GitHub Actions가 5분마다 호출: 웹훅이 빠뜨린 댓글 줍기 (열쇠는 Firestore system/poll)
+      const sys = await db.doc("system/poll").get();
+      const key = sys.exists ? String(sys.get("key") || "") : "";
+      if (!key || String(req.query.poll) !== key) {
+        res.sendStatus(403);
+        return;
+      }
+      // 동시에 두 번 돌지 않게 2분 간격 보장
+      const okToRun = await db.runTransaction(async (tx) => {
+        const s = await tx.get(db.doc("system/poll"));
+        if (Date.now() - Number(s.get("lastAt") || 0) < 2 * 60 * 1000) return false;
+        tx.update(db.doc("system/poll"), { lastAt: Date.now() });
+        return true;
+      });
+      if (!okToRun) {
+        res.json({ skipped: true });
+        return;
+      }
+      try {
+        const picked = await pollMissedComments();
+        res.json({ picked });
+      } catch (e) {
+        logger.error("댓글 줍기 실패", { error: e.message });
+        res.status(500).json({ error: e.message });
+      }
+      return;
+    }
     if (req.method === "GET") {
       const mode = req.query["hub.mode"];
       const token = req.query["hub.verify_token"];
@@ -933,57 +961,55 @@ exports.igStatus = onRequest(
   }
 );
 
-// ---------- 빠진 댓글 줍기 (5분마다) ----------
+// ---------- 빠진 댓글 줍기 (GitHub Actions가 5분마다 호출) ----------
 // 인스타가 가끔 특정 게시물 댓글 알림(웹훅)을 보내지 않아서, 켜 둔 게시물 댓글을 직접 조회해
 // 서버 기록에 없는 댓글을 웹훅과 똑같이 처리함. 같은 댓글은 기록이 이미 있으면 건너뜀(중복 발송 없음).
 
-exports.pollComments = onSchedule(
-  { schedule: "every 5 minutes", timeZone: "Asia/Seoul", secrets: [IG_ACCESS_TOKEN], timeoutSeconds: 240 },
-  async () => {
-    const token = await getAccessToken();
-    const me = await getAccount(token);
-    const myId = String(me.user_id || "");
-    const myName = String(me.username || "").toLowerCase();
-    if (!myId) {
-      logger.warn("댓글 줍기: 내 계정 조회 실패");
-      return;
-    }
-    const WEEK = 7 * 864e5; // 비공개 답장(DM)은 댓글 단 지 7일 안에만 가능
-    const posts = (await db.collection("posts").where("configured", "==", true).get()).docs
-      .filter((d) => d.get("enabled") !== false)
-      .slice(0, 40);
-    let picked = 0;
-    for (const p of posts) {
-      const r = await graphGet(`/${p.id}/comments?fields=id,text,timestamp,from,username&limit=50`, token);
-      if (!r.ok) {
-        logger.warn("댓글 줍기: 조회 실패", { mediaId: p.id, error: r.data?.error?.message });
-        continue;
-      }
-      const fresh = (r.data.data || []).filter((c) => {
-        const t = Date.parse(c.timestamp || "") || 0;
-        // 방금 단 댓글은 웹훅이 먼저 처리하도록 1분 기다림
-        return t && Date.now() - t < WEEK && Date.now() - t > 60 * 1000;
-      });
-      if (!fresh.length) continue;
-      const refs = fresh.map((c) => db.doc(`comments/${c.id}`));
-      const snaps = await db.getAll(...refs);
-      for (let i = 0; i < fresh.length; i++) {
-        if (snaps[i].exists) continue;
-        const c = fresh[i];
-        const username = c.from?.username || c.username || "";
-        if (username.toLowerCase() === myName) continue; // 내 댓글(고정댓글 등)
-        picked++;
-        try {
-          await handleComment(myId, { id: c.id, text: c.text || "", from: { id: c.from?.id || "", username }, media: { id: p.id } });
-          await db.doc(`comments/${c.id}`).set({ viaPoll: true }, { merge: true });
-        } catch (e) {
-          logger.error("댓글 줍기: 처리 실패", { commentId: c.id, error: e.message });
-        }
-      }
-    }
-    if (picked) logger.info("댓글 줍기: 웹훅이 빠뜨린 댓글 처리", { picked });
+async function pollMissedComments() {
+  const token = await getAccessToken();
+  const me = await getAccount(token);
+  const myId = String(me.user_id || "");
+  const myName = String(me.username || "").toLowerCase();
+  if (!myId) {
+    logger.warn("댓글 줍기: 내 계정 조회 실패");
+    return 0;
   }
-);
+  const WEEK = 7 * 864e5; // 비공개 답장(DM)은 댓글 단 지 7일 안에만 가능
+  const posts = (await db.collection("posts").where("configured", "==", true).get()).docs
+    .filter((d) => d.get("enabled") !== false)
+    .slice(0, 40);
+  let picked = 0;
+  for (const p of posts) {
+    const r = await graphGet(`/${p.id}/comments?fields=id,text,timestamp,from,username&limit=50`, token);
+    if (!r.ok) {
+      logger.warn("댓글 줍기: 조회 실패", { mediaId: p.id, error: r.data?.error?.message });
+      continue;
+    }
+    const fresh = (r.data.data || []).filter((c) => {
+      const t = Date.parse(c.timestamp || "") || 0;
+      // 방금 단 댓글은 웹훅이 먼저 처리하도록 1분 기다림
+      return t && Date.now() - t < WEEK && Date.now() - t > 60 * 1000;
+    });
+    if (!fresh.length) continue;
+    const refs = fresh.map((c) => db.doc(`comments/${c.id}`));
+    const snaps = await db.getAll(...refs);
+    for (let i = 0; i < fresh.length; i++) {
+      if (snaps[i].exists) continue;
+      const c = fresh[i];
+      const username = c.from?.username || c.username || "";
+      if (username.toLowerCase() === myName) continue; // 내 댓글(고정댓글 등)
+      picked++;
+      try {
+        await handleComment(myId, { id: c.id, text: c.text || "", from: { id: c.from?.id || "", username }, media: { id: p.id } });
+        await db.doc(`comments/${c.id}`).set({ viaPoll: true }, { merge: true });
+      } catch (e) {
+        logger.error("댓글 줍기: 처리 실패", { commentId: c.id, error: e.message });
+      }
+    }
+  }
+  if (picked) logger.info("댓글 줍기: 웹훅이 빠뜨린 댓글 처리", { picked });
+  return picked;
+}
 
 // ---------- 토큰 자동 갱신 (매주 월요일 새벽 4시) ----------
 
