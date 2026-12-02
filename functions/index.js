@@ -933,6 +933,58 @@ exports.igStatus = onRequest(
   }
 );
 
+// ---------- 빠진 댓글 줍기 (5분마다) ----------
+// 인스타가 가끔 특정 게시물 댓글 알림(웹훅)을 보내지 않아서, 켜 둔 게시물 댓글을 직접 조회해
+// 서버 기록에 없는 댓글을 웹훅과 똑같이 처리함. 같은 댓글은 기록이 이미 있으면 건너뜀(중복 발송 없음).
+
+exports.pollComments = onSchedule(
+  { schedule: "every 5 minutes", timeZone: "Asia/Seoul", secrets: [IG_ACCESS_TOKEN], timeoutSeconds: 240 },
+  async () => {
+    const token = await getAccessToken();
+    const me = await getAccount(token);
+    const myId = String(me.user_id || "");
+    const myName = String(me.username || "").toLowerCase();
+    if (!myId) {
+      logger.warn("댓글 줍기: 내 계정 조회 실패");
+      return;
+    }
+    const WEEK = 7 * 864e5; // 비공개 답장(DM)은 댓글 단 지 7일 안에만 가능
+    const posts = (await db.collection("posts").where("configured", "==", true).get()).docs
+      .filter((d) => d.get("enabled") !== false)
+      .slice(0, 40);
+    let picked = 0;
+    for (const p of posts) {
+      const r = await graphGet(`/${p.id}/comments?fields=id,text,timestamp,from,username&limit=50`, token);
+      if (!r.ok) {
+        logger.warn("댓글 줍기: 조회 실패", { mediaId: p.id, error: r.data?.error?.message });
+        continue;
+      }
+      const fresh = (r.data.data || []).filter((c) => {
+        const t = Date.parse(c.timestamp || "") || 0;
+        // 방금 단 댓글은 웹훅이 먼저 처리하도록 1분 기다림
+        return t && Date.now() - t < WEEK && Date.now() - t > 60 * 1000;
+      });
+      if (!fresh.length) continue;
+      const refs = fresh.map((c) => db.doc(`comments/${c.id}`));
+      const snaps = await db.getAll(...refs);
+      for (let i = 0; i < fresh.length; i++) {
+        if (snaps[i].exists) continue;
+        const c = fresh[i];
+        const username = c.from?.username || c.username || "";
+        if (username.toLowerCase() === myName) continue; // 내 댓글(고정댓글 등)
+        picked++;
+        try {
+          await handleComment(myId, { id: c.id, text: c.text || "", from: { id: c.from?.id || "", username }, media: { id: p.id } });
+          await db.doc(`comments/${c.id}`).set({ viaPoll: true }, { merge: true });
+        } catch (e) {
+          logger.error("댓글 줍기: 처리 실패", { commentId: c.id, error: e.message });
+        }
+      }
+    }
+    if (picked) logger.info("댓글 줍기: 웹훅이 빠뜨린 댓글 처리", { picked });
+  }
+);
+
 // ---------- 토큰 자동 갱신 (매주 월요일 새벽 4시) ----------
 
 exports.refreshToken = onSchedule(
