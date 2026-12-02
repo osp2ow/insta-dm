@@ -3,7 +3,12 @@ const { execSync } = require("child_process");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 initializeApp({ projectId: "insta---dm" });
-const run = (f) => JSON.parse(execSync(`gcloud logging read '${f}' --freshness=2d --limit=400 --format=json --project=insta---dm`, { maxBuffer: 1 << 28 }).toString() || "[]");
+const run = (f) => {
+  try {
+    const out = execSync(`gcloud logging read '${f}' --freshness=2d --limit=400 --format=json --project=insta---dm 2>&1`, { maxBuffer: 1 << 28 }).toString().trim();
+    try { return JSON.parse(out || "[]"); } catch { console.log("gcloud 출력:", out.slice(0, 500)); return []; }
+  } catch (e) { console.log("gcloud 실패:", String(e.stdout || e.message).slice(0, 500)); return []; }
+};
 (async () => {
   const req = run('resource.type="cloud_run_revision" AND resource.labels.service_name="igwebhook" AND httpRequest.requestMethod="POST"');
   const byHour = {};
