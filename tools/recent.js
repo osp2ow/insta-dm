@@ -5,7 +5,7 @@ initializeApp({ projectId: "insta---dm" });
 const db = getFirestore();
 const mask = (s) => (s ? String(s).slice(0, 3) + "***" : "?");
 (async () => {
-  const since = Date.now() - 3 * 3600e3;
+  const since = Date.now() - 24 * 3600e3;
   const cs = (await db.collection("comments").orderBy("createdAt", "desc").limit(200).get()).docs
     .map((d) => d.data()).filter((c) => c.createdAt?.toMillis() > since);
   const posts = {};
