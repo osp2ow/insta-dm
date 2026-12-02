@@ -18,8 +18,8 @@ const run = (f) => {
   const t = {};
   warn.forEach((l) => { const k = (l.jsonPayload?.message || l.textPayload || "").slice(0, 80) + " | " + String(l.jsonPayload?.error?.message || l.jsonPayload?.error || "").slice(0, 100); t[k] = (t[k] || 0) + 1; });
   console.log("경고/오류", JSON.stringify(t, null, 1));
-  const info = run('resource.labels.service_name="igwebhook" AND severity=INFO AND jsonPayload.message:"웹훅"');
-  console.log("웹훅 정보 로그 예:", JSON.stringify(info.slice(0, 5).map((l) => ({ t: l.timestamp, m: l.jsonPayload?.message, f: l.jsonPayload?.field }))));
+  const all = run('resource.labels.service_name="igwebhook" AND jsonPayload.message:* AND timestamp>="2026-12-01T12:00:00Z"');
+  all.reverse().forEach((l) => { const j = l.jsonPayload || {}; console.log(l.timestamp.slice(5, 19), j.message, j.mediaId ? String(j.mediaId).slice(-5) : "", j.username ? String(j.username).slice(0, 3) + "***" : "", j.object || "", j.entries || "", j.text ? String(j.text).slice(0, 10) : "", j.field || "", j.error ? String(j.error).slice(0, 80) : ""); });
   const posts = (await getFirestore().collection("posts").orderBy("updatedAt", "desc").limit(3).get()).docs.map((d) => ({ id: d.id.slice(-5), on: d.get("enabled"), conf: d.get("configured"), kw: d.get("keywords"), score: !!d.get("scoreId"), custom: d.get("customMsg"), up: d.get("updatedAt")?.toDate() }));
   console.log("최근 설정 게시물", JSON.stringify(posts));
 })();
