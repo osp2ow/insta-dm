@@ -638,24 +638,8 @@ exports.igWebhook = onRequest(
         res.sendStatus(403);
         return;
       }
-      // 동시에 두 번 돌지 않게 2분 간격 보장
-      const okToRun = await db.runTransaction(async (tx) => {
-        const s = await tx.get(db.doc("system/poll"));
-        if (Date.now() - Number(s.get("lastAt") || 0) < 2 * 60 * 1000) return false;
-        tx.update(db.doc("system/poll"), { lastAt: Date.now() });
-        return true;
-      });
-      if (!okToRun) {
-        res.json({ skipped: true });
-        return;
-      }
-      try {
-        const picked = await pollMissedComments();
-        res.json({ picked });
-      } catch (e) {
-        logger.error("댓글 줍기 실패", { error: e.message });
-        res.status(500).json({ error: e.message });
-      }
+      const picked = await pollIfDue(2 * 60 * 1000, "manual");
+      res.json(picked === null ? { skipped: true } : { picked });
       return;
     }
     if (req.method === "GET") {
@@ -702,6 +686,8 @@ exports.igWebhook = onRequest(
     } catch (e) {
       logger.error("웹훅 처리 중 오류", { error: e.message, stack: e.stack });
     }
+    // 예약 실행이 밀려도 웹훅이 들어올 때마다 5분 지났으면 한 번 더 확인 (이중 안전장치)
+    await pollIfDue(5 * 60 * 1000, "webhook").catch(() => {});
     res.sendStatus(200);
   }
 );
@@ -965,6 +951,30 @@ exports.igStatus = onRequest(
 // 인스타가 가끔 특정 게시물 댓글 알림(웹훅)을 보내지 않아서, 켜 둔 게시물 댓글을 직접 조회해
 // 서버 기록에 없는 댓글을 웹훅과 똑같이 처리함. 같은 댓글은 기록이 이미 있으면 건너뜀(중복 발송 없음).
 
+// 여러 곳(5분 예약, 웹훅 수신, 수동 호출)에서 부르므로 gapMs 안에는 한 번만 돌게 잠금
+async function claimPollSlot(gapMs) {
+  const ref = db.doc("system/poll");
+  return db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (Date.now() - Number((s.exists && s.get("lastAt")) || 0) < gapMs) return false;
+    tx.set(ref, { lastAt: Date.now() }, { merge: true });
+    return true;
+  });
+}
+
+async function pollIfDue(gapMs, why) {
+  if (!(await claimPollSlot(gapMs))) return null;
+  try {
+    const picked = await pollMissedComments();
+    await db.doc("system/poll").set({ lastOkAt: Date.now(), lastPicked: picked, lastBy: why }, { merge: true });
+    return picked;
+  } catch (e) {
+    logger.error("댓글 줍기 실패", { why, error: e.message });
+    await db.doc("system/poll").set({ lastError: e.message, lastErrorAt: Date.now() }, { merge: true });
+    return null;
+  }
+}
+
 async function pollMissedComments() {
   const token = await getAccessToken();
   const me = await getAccount(token);
@@ -977,7 +987,7 @@ async function pollMissedComments() {
   const WEEK = 7 * 864e5; // 비공개 답장(DM)은 댓글 단 지 7일 안에만 가능
   const posts = (await db.collection("posts").where("configured", "==", true).get()).docs
     .filter((d) => d.get("enabled") !== false)
-    .slice(0, 40);
+    .slice(0, 100);
   let picked = 0;
   for (const p of posts) {
     const r = await graphGet(`/${p.id}/comments?fields=id,text,timestamp,from,username&limit=50`, token);
@@ -1011,11 +1021,17 @@ async function pollMissedComments() {
   return picked;
 }
 
-// ---------- 토큰 자동 갱신 (매주 월요일 새벽 4시) ----------
+// ---------- 5분마다: 빠진 댓글 줍기 + 토큰 자동 갱신(6일마다) ----------
 
+// 이름은 refreshToken 그대로 두되(새 함수를 만들면 배포 권한 문제로 실패함) 5분마다 실행:
+//  1) 인스타가 빠뜨린 댓글 줍기  2) 마지막 갱신 6일 지났으면 토큰 갱신
 exports.refreshToken = onSchedule(
-  { schedule: "0 4 * * 1", timeZone: "Asia/Seoul", secrets: [IG_ACCESS_TOKEN] },
+  { schedule: "every 5 minutes", timeZone: "Asia/Seoul", secrets: [IG_ACCESS_TOKEN], timeoutSeconds: 240 },
   async () => {
+    await pollIfDue(3 * 60 * 1000, "schedule");
+    const tok = await db.doc("system/token").get();
+    const last = tok.exists && tok.get("updatedAt") ? tok.get("updatedAt").toMillis() : 0;
+    if (Date.now() - last < 6 * 864e5) return;
     const current = await getAccessToken();
     const url = `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(current)}`;
     const res = await fetch(url);
