@@ -1413,6 +1413,7 @@ const LINK_DEFAULTS = {
 };
 const LINK_KEYS = ["theme", "name", "handle", "bio", "avatarUrl", "shopNote", "buttons", "sale"];
 const KIND_LABEL = { shop: "악보 구매 목록 열기", page: "글 페이지 열기", link: "주소로 이동" };
+const LINK_URL = "https://pickstick-kr.web.app"; // 인스타 프로필에 거는 링크 페이지 주소
 const isUrl = (u) => /^https?:\/\/\S+$/i.test(String(u || "").trim());
 
 function linkDraft() {
@@ -1482,7 +1483,7 @@ async function dropFromShop(scoreId) {
 VIEWS.links = () => {
   const d = linkDraft();
   const st = S.linkStats;
-  const pageUrl = `${SITE}/links`;
+  const pageUrl = LINK_URL;
   const totalClicks = Object.entries(st).filter(([k]) => k !== "views").reduce((a, [, v]) => a + v, 0);
   const shopClicks = Object.entries(st).filter(([k]) => k.startsWith("s_")).reduce((a, [, v]) => a + v, 0);
   const onCount = S.scores.filter((sc) => d.sale?.[sc.id]?.on).length;
@@ -1597,7 +1598,7 @@ BIND.links = () => {
     const el = document.getElementById(`bl-${i}`);
     if (el) { el.focus(); el.select(); el.scrollIntoView({ block: "center" }); }
   };
-  $("#lpCopy").onclick = async () => { await navigator.clipboard.writeText(`${SITE}/links`); toast("주소를 복사했어요"); };
+  $("#lpCopy").onclick = async () => { await navigator.clipboard.writeText(LINK_URL); toast("주소를 복사했어요"); };
   $("#lpPvOpen").onclick = () => { document.body.classList.add("lp-show"); pushPreview(true); };
   $("#lpAvFile").onchange = async (e) => {
     const file = e.target.files[0];

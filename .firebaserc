@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "insta---dm"
+  },
+  "targets": {
+    "insta---dm": {
+      "hosting": {
+        "dm": [
+          "insta---dm"
+        ],
+        "link": [
+          "pickstick-kr"
+        ]
+      }
+    }
   }
 }
