@@ -43,6 +43,22 @@ service cloud.firestore {
     match /daily/{id}            { allow read: if isAdmin(); }
     match /deletionRequests/{id} { allow read, update: if isAdmin(); }
 
+    // 링크 페이지: 누구나 보고, 관리자만 고침
+    match /linkpage/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 링크 페이지 클릭 수: 누구나 1씩만 올릴 수 있고, 보는 건 관리자만
+    match /linkstats/{id} {
+      allow read: if isAdmin();
+      allow create: if id.matches('^(views|b_[A-Za-z0-9]{1,30}|s_[A-Za-z0-9]{1,40})$')
+        && request.resource.data.keys().hasOnly(['count'])
+        && request.resource.data.count == 1;
+      allow update: if request.resource.data.keys().hasOnly(['count'])
+        && request.resource.data.count == resource.data.count + 1;
+    }
+
     // 토큰 등 시스템 정보는 서버 전용
     match /system/{id}           { allow read, write: if false; }
   }

@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>피크스틱</title>
+<meta name="description" content="드럼·기타 연주와 레슨, 악보">
+<meta property="og:title" content="피크스틱">
+<meta property="og:description" content="드럼·기타 연주와 레슨, 악보">
+<meta name="theme-color" content="#f6f2ea">
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+[data-theme="dark"] {
+  --bg: #0e0e0e; --card: #191919; --card-hover: #222; --ink: #f3ead8; --muted: #a39b8c;
+  --line: #2c2c2c; --accent: #ff6b1a; --accent-ink: #120700; --field: #161616;
+}
+:root, [data-theme="light"] {
+  --bg: #f6f2ea; --card: #ffffff; --card-hover: #fffaf2; --ink: #161412; --muted: #6e675b;
+  --line: #e3dccf; --accent: #ec5a00; --accent-ink: #ffffff; --field: #ffffff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); min-height: 100vh;
+  font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: 16px; line-height: 1.55; word-break: keep-all; -webkit-font-smoothing: antialiased;
+  transition: background .2s, color .2s;
+}
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 480px; margin: 0 auto; padding: 44px 20px calc(40px + env(safe-area-inset-bottom)); }
+
+/* 프로필 */
+.profile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.avatar { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: #0b0b0b; border: 1px solid var(--line); display: grid; place-items: center; margin-bottom: 10px; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wordmark { display: flex; flex-direction: column; align-items: center; line-height: .92; font-weight: 850; letter-spacing: -0.01em; color: #f3ead8; font-size: 17px; }
+.wordmark .amp { color: #ff6b1a; font-size: 15px; margin: 1px 0; }
+.name { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin: 0; }
+.handle { color: var(--muted); font-size: 14px; margin: 0; }
+.bio { color: var(--ink); opacity: .86; font-size: 15px; margin: 8px 0 0; white-space: pre-line; }
+
+/* 버튼 */
+.links { display: grid; gap: 12px; margin-top: 28px; }
+.link {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 18px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  text-decoration: none; cursor: pointer; text-align: left; width: 100%;
+  transition: border-color .15s, background .15s, transform .1s;
+}
+.link:hover { border-color: var(--accent); background: var(--card-hover); }
+.link:active { transform: scale(.985); }
+.link .tx { flex: 1; min-width: 0; text-align: center; }
+.link .tx b { display: block; font-size: 16px; font-weight: 650; }
+.link .tx span { display: block; font-size: 13px; color: var(--muted); margin-top: 1px; }
+.link .side { width: 20px; flex: none; color: var(--muted); display: grid; place-items: center; }
+.link svg { width: 18px; height: 18px; }
+.foot { margin-top: 36px; text-align: center; color: var(--muted); font-size: 12.5px; }
+
+/* 하위 화면 공통 */
+.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; align-items: center; gap: 6px; padding: 12px 8px; margin: -44px -20px 8px; border-bottom: 1px solid var(--line); }
+.back { border: 0; background: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
+.back:hover { background: var(--card); }
+.back svg { width: 22px; height: 22px; }
+.bar h1 { font-size: 17px; margin: 0; font-weight: 700; flex: 1; text-align: center; padding-right: 46px; }
+.note { color: var(--muted); font-size: 13.5px; margin: 6px 0 14px; text-align: center; }
+
+/* 악보 구매 */
+.search { position: relative; margin-top: 10px; }
+.search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.search input { width: 100%; height: 48px; padding: 0 14px 0 42px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); outline: none; font-size: 16px; }
+.search input:focus { border-color: var(--accent); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 4px; }
+.chips button { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 5px 13px; font-size: 13.5px; font-weight: 600; cursor: pointer; color: var(--muted); }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.count { color: var(--muted); font-size: 13px; margin: 12px 2px 8px; }
+.items { display: grid; gap: 10px; }
+.item { display: flex; gap: 14px; align-items: center; padding: 10px 14px 10px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; transition: border-color .15s; }
+.item:hover { border-color: var(--accent); }
+.item .th { width: 60px; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; background: #fff; flex: none; border: 1px solid var(--line); }
+.item .th .ph { width: 100%; height: 100%; display: grid; place-items: center; background: var(--line); color: var(--muted); }
+.item .th .ph svg { width: 22px; height: 22px; }
+.item .th img { width: 100%; height: 100%; object-fit: cover; object-position: 90% 0; display: block; }
+.item .tx { flex: 1; min-width: 0; }
+.item .tx b { display: block; font-size: 15.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .tx span { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .tx mark { background: none; color: var(--accent); }
+.item .buy { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.item .buy .pr { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.item .buy .go { background: var(--accent); color: var(--accent-ink); border-radius: 99px; padding: 4px 12px; font-size: 12.5px; font-weight: 700; }
+.empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+
+/* 글 페이지 */
+.article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 20px; margin-top: 10px; white-space: pre-line; font-size: 16px; line-height: 1.75; }
+.article a { color: var(--accent); word-break: break-all; }
+
+.loading { min-height: 60vh; display: grid; place-items: center; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="wrap" id="root"><div class="loading">불러오는 중…</div></main>
+<script>
+const PROJECT = "insta---dm";
+const DM_SITE = "https://insta---dm.web.app"; // 악보 표지 이미지가 있는 곳
+const API = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const PREVIEW = window.parent !== window;
+
+// 관리자에서 아직 저장하지 않았을 때 보이는 기본값 (admin.html의 LINK_DEFAULTS와 같음)
+const DEFAULTS = {
+  theme: "light",
+  name: "피크스틱",
+  handle: "@pick_stick_",
+  bio: "드럼·기타 연주 & 레슨\n악보는 DM으로 보내드려요",
+  avatarUrl: "",
+  shopNote: "결제는 마이뮤직시트에서 안전하게 진행돼요",
+  buttons: [
+    { id: "shop", label: "악보 구매", sub: "", kind: "shop", visible: true },
+    { id: "free", label: "무료 악보 받는 법", sub: "", kind: "page", visible: true,
+      body: "1. 악보가 있는 릴스나 게시물로 가요\n2. @pick_stick_ 을 팔로우해요\n3. 댓글에 '악보'라고 남겨요\n4. DM으로 악보가 바로 와요!\n\nDM이 안 보이면 메시지 요청함을 확인해 주세요." },
+    { id: "yt", label: "유튜브 채널", sub: "", kind: "link", url: "", visible: false },
+    { id: "lesson", label: "레슨·수강 문의", sub: "주니퍼 실용음악학원", kind: "link", url: "https://map.naver.com/p/search/주니퍼실용음악학원%20양주%20덕정점", visible: true },
+    { id: "collab", label: "협찬·광고 문의", sub: "인스타 DM으로 연락 주세요", kind: "link", url: "https://ig.me/m/pick_stick_", visible: true },
+  ],
+  shop: [],
+};
+
+let D = null;
+const ui = { q: "", inst: "전체" };
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
+
+// Firestore REST 값 → 일반 값
+function dec(v) {
+  if (!v || typeof v !== "object") return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("mapValue" in v) return decMap(v.mapValue.fields);
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(dec);
+  return null;
+}
+function decMap(f) { const o = {}; for (const k in f || {}) o[k] = dec(f[k]); return o; }
+
+// 클릭 수 +1 (페이지를 떠나도 전송되도록 keepalive)
+function hit(id) {
+  if (PREVIEW || !/^(views|b_[A-Za-z0-9]{1,30}|s_[A-Za-z0-9]{1,40})$/.test(id)) return;
+  try {
+    fetch(`${API}:commit`, {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ writes: [{ transform: {
+        document: `projects/${PROJECT}/databases/(default)/documents/linkstats/${id}`,
+        fieldTransforms: [{ fieldPath: "count", increment: { integerValue: "1" } }],
+      } }] }),
+    }).catch(() => {});
+  } catch {}
+}
+
+// 한글 초성 검색 지원
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const cho = (s) => [...s].map((c) => { const k = c.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : c; }).join("");
+const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+function matches(item, q) {
+  if (!q) return true;
+  const hay = norm(`${item.title} ${item.artist}`);
+  const nq = norm(q);
+  if (hay.includes(nq)) return true;
+  return /^[ㄱ-ㅎ]+$/.test(nq) && cho(hay).includes(nq);
+}
+function highlight(text, q) {
+  const t = String(text || "");
+  const nq = String(q || "").trim();
+  if (!nq) return esc(t);
+  const i = t.toLowerCase().indexOf(nq.toLowerCase());
+  if (i < 0) return esc(t);
+  return esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + nq.length)) + "</mark>" + esc(t.slice(i + nq.length));
+}
+function linkify(text) {
+  return esc(text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+}
+
+const ICON = {
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+};
+
+function visibleButtons() {
+  return (D.buttons || []).filter((b) => b.visible !== false && (b.kind !== "link" || safeUrl(b.url)));
+}
+
+function viewHome() {
+  const av = safeUrl(D.avatarUrl)
+    ? `<img src="${esc(D.avatarUrl)}" alt="">`
+    : '<div class="wordmark" aria-hidden="true"><span>PICK</span><span class="amp">&amp;</span><span>STICK</span></div>';
+  return `
+  <header class="profile">
+    <div class="avatar">${av}</div>
+    <h1 class="name">${esc(D.name)}</h1>
+    ${D.handle ? `<p class="handle">${esc(D.handle)}</p>` : ""}
+    ${D.bio ? `<p class="bio">${esc(D.bio)}</p>` : ""}
+  </header>
+  <nav class="links">
+    ${visibleButtons().map((b) => {
+      const inner = `<span class="side"></span><span class="tx"><b>${esc(b.label)}</b>${b.sub ? `<span>${esc(b.sub)}</span>` : ""}</span><span class="side">${b.kind === "link" ? ICON.out : ICON.arrow}</span>`;
+      if (b.kind === "link") return `<a class="link" href="${esc(safeUrl(b.url))}" rel="noopener" data-hit="b_${esc(b.id)}">${inner}</a>`;
+      const to = b.kind === "shop" ? "#shop" : `#p/${encodeURIComponent(b.id)}`;
+      return `<a class="link" href="${to}" data-hit="b_${esc(b.id)}">${inner}</a>`;
+    }).join("")}
+  </nav>
+  <p class="foot">${esc(D.name)}</p>`;
+}
+
+function bar(title) {
+  return `<div class="bar"><button class="back" data-back aria-label="처음으로">${ICON.back}</button><h1>${esc(title)}</h1></div>`;
+}
+
+function viewShop() {
+  const btn = (D.buttons || []).find((b) => b.kind === "shop");
+  const items = (D.shop || []).filter((x) => safeUrl(x.url));
+  const insts = ["전체", ...new Set(items.map((x) => x.instrument).filter(Boolean))];
+  return `${bar(btn?.label || "악보 구매")}
+  ${D.shopNote ? `<p class="note">${esc(D.shopNote)}</p>` : ""}
+  <div class="search">${ICON.search}<input id="q" type="search" placeholder="곡명이나 아티스트로 검색" value="${esc(ui.q)}" autocomplete="off" aria-label="악보 검색"></div>
+  ${insts.length > 2 ? `<div class="chips" role="group" aria-label="악기">${insts.map((i) => `<button data-inst="${esc(i)}" aria-pressed="${ui.inst === i}">${esc(i)}</button>`).join("")}</div>` : ""}
+  <div id="list"></div>`;
+}
+
+function drawList() {
+  const box = $("#list");
+  if (!box) return;
+  const all = (D.shop || []).filter((x) => safeUrl(x.url));
+  if (!all.length) { box.innerHTML = '<div class="empty">판매할 악보를 준비하고 있어요.<br>조금만 기다려 주세요!</div>'; return; }
+  const list = all.filter((x) => (ui.inst === "전체" || x.instrument === ui.inst) && matches(x, ui.q));
+  if (!list.length) { box.innerHTML = `<div class="empty">'${esc(ui.q)}'에 맞는 악보가 없어요.</div>`; return; }
+  box.innerHTML = `<p class="count">악보 ${list.length}개</p><div class="items">${list.map((x) => `
+    <a class="item" href="${esc(safeUrl(x.url))}" rel="noopener" data-hit="s_${esc(x.scoreId)}">
+      <span class="th">${x.cover ? `<img src="${esc(x.cover)}" alt="" loading="lazy">` : `<span class="ph">${ICON.note}</span>`}</span>
+      <span class="tx"><b>${highlight(x.title, ui.q)}</b><span>${highlight([x.instrument, x.artist].filter(Boolean).join(" · "), ui.q)}</span></span>
+      <span class="buy">${x.price ? `<span class="pr">${esc(x.price)}</span>` : ""}<span class="go">구매</span></span>
+    </a>`).join("")}</div>`;
+}
+
+function viewPage(id) {
+  const b = (D.buttons || []).find((x) => x.id === id && x.kind === "page");
+  if (!b) return null;
+  return `${bar(b.label)}<article class="article">${linkify(b.body || "")}</article>`;
+}
+
+function render() {
+  document.documentElement.dataset.theme = D.theme === "dark" ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]').content = D.theme === "dark" ? "#0e0e0e" : "#f6f2ea";
+  document.title = D.name || "링크";
+  const h = decodeURIComponent(location.hash.slice(1));
+  let html = null;
+  if (h === "shop") html = viewShop();
+  else if (h.startsWith("p/")) html = viewPage(h.slice(2));
+  $("#root").innerHTML = html || viewHome();
+  if (h === "shop") {
+    drawList();
+    const q = $("#q");
+    q.oninput = () => { ui.q = q.value; drawList(); };
+    document.querySelectorAll("[data-inst]").forEach((b) => (b.onclick = () => {
+      ui.inst = b.dataset.inst;
+      document.querySelectorAll("[data-inst]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      drawList();
+    }));
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const back = e.target.closest("[data-back]");
+  if (back) {
+    if (history.state?.inner) history.back();
+    else location.hash = "";
+    return;
+  }
+  const a = e.target.closest("[data-hit]");
+  if (a) {
+    hit(a.dataset.hit);
+    const href = a.getAttribute("href");
+    if (href.startsWith("#")) { e.preventDefault(); history.pushState({ inner: true }, "", href); render(); window.scrollTo(0, 0); }
+  }
+});
+window.addEventListener("popstate", () => { render(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", render);
+
+// 관리자 화면 미리보기: 저장 전 내용을 받아서 바로 그림
+window.addEventListener("message", (e) => {
+  if (!PREVIEW || e.origin !== location.origin || e.data?.type !== "linkpage-preview") return;
+  D = { ...DEFAULTS, ...e.data.data };
+  if (e.data.hash != null && e.data.hash !== location.hash.slice(1)) history.replaceState(null, "", "#" + e.data.hash);
+  render();
+});
+
+async function load() {
+  try {
+    const r = await fetch(`${API}/linkpage/main`);
+    if (r.status === 404) return { ...DEFAULTS };
+    if (!r.ok) throw new Error(r.status);
+    return { ...DEFAULTS, ...decMap((await r.json()).fields) };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+(async () => {
+  if (PREVIEW) { D = { ...DEFAULTS }; render(); window.parent.postMessage({ type: "linkpage-ready" }, location.origin); return; }
+  D = await load();
+  render();
+  try { if (!sessionStorage.getItem("lp_v")) { sessionStorage.setItem("lp_v", "1"); hit("views"); } } catch { hit("views"); }
+})();
+</script>
+</body>
+</html>
