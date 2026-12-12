@@ -283,6 +283,14 @@ document.addEventListener("click", (e) => {
     else location.hash = "";
     return;
   }
+  // 관리자 미리보기 안에서는 바깥 사이트(네이버·인스타 등)를 새 탭으로 열기
+  // (미리보기 창 안으로 열면 그 사이트가 막아서 빈 화면이 됨)
+  const ext = e.target.closest('a[href^="http"]');
+  if (PREVIEW && ext) {
+    e.preventDefault();
+    window.open(ext.href, "_blank", "noopener");
+    return;
+  }
   const a = e.target.closest("[data-hit]");
   if (a) {
     hit(a.dataset.hit);
