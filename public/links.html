@@ -266,7 +266,7 @@ function viewPage(id) {
   if (!b) return null;
   const imgs = (b.images || []).map((x) => safeUrl(x && x.url)).filter(Boolean);
   const gal = imgs.length ? `<div class="gallery">${imgs.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join("")}</div>` : "";
-  return `${bar(b.label)}${gal}${pageBody(b.body)}`;
+  return `${bar(b.label)}${gal}${b.sections && b.sections.length ? pageSections(b) : pageBody(b.body)}`;
 }
 
 // "## 제목" 줄이 있으면 그 아래 내용을 눌러서 펼치는 칸으로 만듦 (없으면 글 그대로)
@@ -282,6 +282,15 @@ function pageBody(body) {
     folds.push(`<details class="fold"><summary><span class="t">${esc(parts[i].trim())}</span>${ICON.arrow}</summary>${inner ? `<div class="article">${linkify(inner)}</div>` : ""}</details>`);
   }
   return html + `<div class="folds">${folds.join("")}</div>`;
+}
+
+function pageSections(b) {
+  const lead = String(b.body || "").trim();
+  const folds = b.sections.filter((x) => x && String(x.title || "").trim()).map((x) => {
+    const inner = String(x.body || "").trim();
+    return `<details class="fold"><summary><span class="t">${esc(x.title.trim())}</span>${ICON.arrow}</summary>${inner ? `<div class="article">${linkify(inner)}</div>` : ""}</details>`;
+  });
+  return (lead ? `<article class="article">${linkify(lead)}</article>` : "") + (folds.length ? `<div class="folds">${folds.join("")}</div>` : "");
 }
 
 function render() {
