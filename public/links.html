@@ -96,6 +96,16 @@ button, input { font: inherit; color: inherit; }
 /* 글 페이지 */
 .article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 20px; margin-top: 10px; white-space: pre-line; font-size: 16px; line-height: 1.75; }
 .article a { color: var(--accent); word-break: break-all; }
+/* 접었다 펴는 칸: 페이지 내용에서 "## 제목" 줄로 나눔 */
+.folds { display: grid; gap: 10px; margin-top: 10px; }
+.fold { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.fold summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 12px 18px; font-size: 16px; font-weight: 700; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary .t { flex: 1; }
+.fold summary svg { width: 18px; height: 18px; color: var(--muted); transition: transform .2s; }
+.fold[open] summary svg { transform: rotate(90deg); }
+.fold[open] summary { border-bottom: 1px solid var(--line); }
+.fold .article { border: 0; border-radius: 0; margin: 0; }
 .gallery { display: grid; gap: 10px; margin-top: 10px; }
 .gallery img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
 
@@ -256,8 +266,22 @@ function viewPage(id) {
   if (!b) return null;
   const imgs = (b.images || []).map((x) => safeUrl(x && x.url)).filter(Boolean);
   const gal = imgs.length ? `<div class="gallery">${imgs.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join("")}</div>` : "";
-  const text = String(b.body || "").trim() ? `<article class="article">${linkify(b.body)}</article>` : "";
-  return `${bar(b.label)}${gal}${text}`;
+  return `${bar(b.label)}${gal}${pageBody(b.body)}`;
+}
+
+// "## 제목" 줄이 있으면 그 아래 내용을 눌러서 펼치는 칸으로 만듦 (없으면 글 그대로)
+function pageBody(body) {
+  const src = String(body || "").replace(/\r/g, "");
+  if (!/^##\s+\S/m.test(src)) return src.trim() ? `<article class="article">${linkify(src.trim())}</article>` : "";
+  const parts = src.split(/^##\s+(.+)$/m); // [앞글, 제목1, 내용1, 제목2, 내용2, ...]
+  const lead = parts[0].trim();
+  let html = lead ? `<article class="article">${linkify(lead)}</article>` : "";
+  const folds = [];
+  for (let i = 1; i < parts.length; i += 2) {
+    const inner = String(parts[i + 1] || "").trim();
+    folds.push(`<details class="fold"><summary><span class="t">${esc(parts[i].trim())}</span>${ICON.arrow}</summary>${inner ? `<div class="article">${linkify(inner)}</div>` : ""}</details>`);
+  }
+  return html + `<div class="folds">${folds.join("")}</div>`;
 }
 
 function render() {
