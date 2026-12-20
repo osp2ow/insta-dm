@@ -106,6 +106,17 @@ button, input { font: inherit; color: inherit; }
 .fold[open] summary svg { transform: rotate(90deg); }
 .fold[open] summary { border-bottom: 1px solid var(--line); }
 .fold .article { border: 0; border-radius: 0; margin: 0; }
+/* 펼치는 칸 안의 목록: "· 앞 - 뒤 (설명)" 줄을 카드처럼 정리 */
+.rich { padding: 6px 18px 16px; }
+.rich .gh { font-size: 13px; font-weight: 800; color: var(--accent); letter-spacing: .02em; margin: 16px 0 4px; }
+.rich .gh:first-child { margin-top: 10px; }
+.rich .row { padding: 10px 0; border-top: 1px solid var(--line); }
+.rich .gh + .row { border-top: 0; }
+.rich .row b { display: block; font-size: 15px; font-weight: 700; line-height: 1.4; }
+.rich .row .v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 3px; font-size: 14.5px; color: var(--ink); opacity: .85; }
+.rich .row .v:first-child { margin-top: 0; }
+.rich .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; opacity: 1; }
+.rich .tx { font-size: 15px; white-space: pre-line; margin: 8px 0; }
 .gallery { display: grid; gap: 10px; margin-top: 10px; }
 .gallery img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
 
@@ -279,16 +290,36 @@ function pageBody(body) {
   const folds = [];
   for (let i = 1; i < parts.length; i += 2) {
     const inner = String(parts[i + 1] || "").trim();
-    folds.push(`<details class="fold"><summary><span class="t">${esc(parts[i].trim())}</span>${ICON.arrow}</summary>${inner ? `<div class="article">${linkify(inner)}</div>` : ""}</details>`);
+    folds.push(`<details class="fold"><summary><span class="t">${esc(parts[i].trim())}</span>${ICON.arrow}</summary>${inner ? richBody(inner) : ""}</details>`);
   }
   return html + `<div class="folds">${folds.join("")}</div>`;
+}
+
+// 칸 내용 꾸미기: "· "로 시작하는 줄은 목록 행, 그 외 줄은 소제목. "· A - B" 는 A를 굵게, B를 아래 줄에.
+// 목록 줄이 하나도 없으면 글 그대로 보여 줌
+function richBody(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n");
+  if (!lines.some((l) => /^\s*[·•\-*]\s+/.test(l))) return `<div class="article">${linkify(text)}</div>`;
+  const tagify = (t) => linkify(t).replace(/\(([^()]+)\)/g, '<span class="tag">$1</span>');
+  let out = "";
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (!l) continue;
+    const m = l.match(/^[·•\-*]\s+(.*)$/);
+    if (!m) { out += `<div class="gh">${linkify(l)}</div>`; continue; }
+    const parts = m[1].split(/\s+[-–—]\s+/);
+    if (parts.length >= 2) {
+      out += `<div class="row"><b>${linkify(parts[0])}</b><div class="v"><span>${tagify(parts.slice(1).join(" - "))}</span></div></div>`;
+    } else out += `<div class="row"><div class="v">${tagify(m[1])}</div></div>`;
+  }
+  return `<div class="rich">${out}</div>`;
 }
 
 function pageSections(b) {
   const lead = String(b.body || "").trim();
   const folds = b.sections.filter((x) => x && String(x.title || "").trim()).map((x) => {
     const inner = String(x.body || "").trim();
-    return `<details class="fold"><summary><span class="t">${esc(x.title.trim())}</span>${ICON.arrow}</summary>${inner ? `<div class="article">${linkify(inner)}</div>` : ""}</details>`;
+    return `<details class="fold"><summary><span class="t">${esc(x.title.trim())}</span>${ICON.arrow}</summary>${inner ? richBody(inner) : ""}</details>`;
   });
   return (lead ? `<article class="article">${linkify(lead)}</article>` : "") + (folds.length ? `<div class="folds">${folds.join("")}</div>` : "");
 }
