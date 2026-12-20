@@ -432,7 +432,7 @@ const S = {
   settings: { ...DEFAULTS }, posts: {}, scores: [], totals: {}, daily: [],
   media: [], mediaAfter: null, mediaHasNext: false, mediaLoading: false, mediaError: "",
   status: null, comments: [], dms: [], deletions: [], admins: [],
-  postFilter: "all", commentFilter: "all", dmFilter: "all",
+  postFilter: "all", commentFilter: "all", commentActiveOnly: true, dmFilter: "all",
   link: null, linkDraft: null, linkDirty: false, linkStats: {}, saleQ: "", pvHash: "",
 };
 
@@ -1188,11 +1188,14 @@ const COMMENT_ACTIONS = {
 };
 VIEWS.comments = () => {
   const f = S.commentFilter;
-  const list = S.comments.filter((c) => f === "all" || (f === "matched" && c.matched) || (f === "sent" && c.action === "dm_sent") || (f === "failed" && c.action === "dm_failed") || (f === "missed" && canSend(c)));
+  // 기본: 자동 DM이 켜진 게시물의 댓글만 (스위치로 전체 게시물 보기)
+  const base = S.commentActiveOnly ? S.comments.filter((c) => { const p = S.posts[c.mediaId]; return p && p.configured && p.enabled !== false; }) : S.comments;
+  const list = base.filter((c) => f === "all" || (f === "matched" && c.matched) || (f === "sent" && c.action === "dm_sent") || (f === "failed" && c.action === "dm_failed") || (f === "missed" && canSend(c)));
   return `
-  <div class="page-head"><div><h2>댓글 기록</h2><p>내 계정 댓글을 뺀 최근 댓글 300개예요. 실시간으로 추가돼요.</p></div></div>
+  <div class="page-head"><div><h2>댓글 기록</h2><p>내 계정 댓글을 뺀 최근 댓글 300개예요. 실시간으로 추가돼요.</p></div>
+    <label class="switch" style="margin:0;gap:10px;padding:0;border:0;cursor:pointer"><div class="t"><b>DM 켜진 게시물만</b></div><span class="toggle"><input type="checkbox" id="cmActive" ${S.commentActiveOnly ? "checked" : ""}><i></i></span></label></div>
   <div class="toolbar"><div class="seg" role="group" aria-label="보기">
-    ${[["all", `전체 ${S.comments.length}`], ["matched", "키워드 포함"], ["sent", "DM 보냄"], ["failed", "실패"], ["missed", "직접 보낼 수 있음"]].map(([k, l]) => `<button data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join("")}
+    ${[["all", `전체 ${base.length}`], ["matched", "키워드 포함"], ["sent", "DM 보냄"], ["failed", "실패"], ["missed", "직접 보낼 수 있음"]].map(([k, l]) => `<button data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join("")}
   </div></div>
   ${list.length ? `<div class="table-wrap"><table><thead><tr><th>시간</th><th>사용자</th><th>댓글</th><th>게시물</th><th>결과</th></tr></thead><tbody>
   ${list.map((c) => { const [l, cls] = COMMENT_ACTIONS[c.action] || [c.action, "off"]; return `<tr><td class="time">${when(c.createdAt)}</td><td class="user">${esc(c.username || "?")}</td><td class="text">${esc(c.text)}${c.publicReply === "failed" ? '<span class="err">공개 답글 실패</span>' : ""}</td><td class="post">${esc(caption(c.mediaId))}</td><td><span class="chip ${cls}">${l}</span>${c.manual ? '<span class="chip brass">직접 보냄</span>' : ""}${c.dmError ? `<span class="err">${esc(c.dmError)}</span>` : ""}${canSend(c) ? `<button class="btn" style="margin-top:6px;padding:4px 10px;font-size:12px" data-send="${esc(c.id)}">DM 보내기</button>` : ""}</td></tr>`; }).join("")}
@@ -1205,6 +1208,8 @@ function canSend(c) {
 }
 BIND.comments = () => {
   document.querySelectorAll(".seg [data-f]").forEach((b) => (b.onclick = () => { S.commentFilter = b.dataset.f; render(); }));
+  const ca = document.getElementById("cmActive");
+  if (ca) ca.onchange = () => { S.commentActiveOnly = ca.checked; render(); };
   document.querySelectorAll("[data-send]").forEach((b) => (b.onclick = async () => {
     const c = S.comments.find((x) => x.id === b.dataset.send);
     if (!c) return;
