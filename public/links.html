@@ -96,6 +96,8 @@ button, input { font: inherit; color: inherit; }
 /* 글 페이지 */
 .article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 20px; margin-top: 10px; white-space: pre-line; font-size: 16px; line-height: 1.75; }
 .article a { color: var(--accent); word-break: break-all; }
+.gallery { display: grid; gap: 10px; margin-top: 10px; }
+.gallery img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
 
 .loading { min-height: 60vh; display: grid; place-items: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -252,7 +254,10 @@ function drawList() {
 function viewPage(id) {
   const b = (D.buttons || []).find((x) => x.id === id && x.kind === "page");
   if (!b) return null;
-  return `${bar(b.label)}<article class="article">${linkify(b.body || "")}</article>`;
+  const imgs = (b.images || []).map((x) => safeUrl(x && x.url)).filter(Boolean);
+  const gal = imgs.length ? `<div class="gallery">${imgs.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join("")}</div>` : "";
+  const text = String(b.body || "").trim() ? `<article class="article">${linkify(b.body)}</article>` : "";
+  return `${bar(b.label)}${gal}${text}`;
 }
 
 function render() {
